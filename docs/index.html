@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YMH219 - Yüz Tanıma | FaceRecognition</title>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+  :root {
+    --primary: #3f51b5;
+    --success: #4caf50;
+    --danger:  #f44336;
+    --warn:    #ff9800;
+    --bg:      #f5f5f5;
+    --card:    #ffffff;
+    --text:    #212121;
+    --sub:     #757575;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--primary);
+    color: #fff;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+  header h1 { font-size: 1.3rem; }
+  header small { opacity: .8; font-size: .78rem; }
+  .badge {
+    background: rgba(255,255,255,.2);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: .78rem;
+  }
+
+  /* ── Layout ── */
+  .container {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card);
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.12);
+    overflow: hidden;
+  }
+  .card-head {
+    background: var(--primary);
+    color: #fff;
+    padding: 10px 16px;
+    font-size: .9rem;
+    font-weight: 600;
+  }
+  .card-body { padding: 16px; }
+
+  /* ── Video / Canvas area ── */
+  #videoWrap {
+    position: relative;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    aspect-ratio: 4/3;
+    max-height: 480px;
+  }
+  #video, #overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #overlay { pointer-events: none; }
+  #placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #aaa;
+    gap: 10px;
+  }
+  #placeholder .icon { font-size: 4rem; }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    border-radius: 6px;
+    padding: 9px 16px;
+    font-size: .88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-danger  { background: var(--danger);  color: #fff; }
+  .btn-warn    { background: var(--warn);    color: #fff; }
+  .btn-ghost   { background: #eee; color: #333; }
+  .btn-sm { padding: 5px 10px; font-size: .78rem; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+  /* ── Status ── */
+  #statusBar {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: #e8f5e9;
+    color: #2e7d32;
+    font-size: .85rem;
+    font-weight: 600;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #statusBar.warn  { background: #fff3e0; color: #e65100; }
+  #statusBar.error { background: #ffebee; color: #b71c1c; }
+  #statusBar.info  { background: #e3f2fd; color: #0d47a1; }
+
+  /* ── Stats ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .stat-box {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat-num { font-size: 1.6rem; font-weight: 700; color: var(--primary); }
+  .stat-lbl { font-size: .72rem; color: var(--sub); margin-top: 2px; }
+
+  /* ── Image upload ── */
+  #imgPreview {
+    width: 100%;
+    border-radius: 8px;
+    background: #000;
+    aspect-ratio: 4/3;
+    object-fit: contain;
+    display: none;
+  }
+  #imgCanvasWrap {
+    position: relative;
+    display: none;
+  }
+  #imgCanvasWrap img, #imgCanvasWrap canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+  #imgWrapper {
+    background: #111;
+    border-radius: 8px;
+    overflow: hidden;
+    aspect-ratio: 4/3;
+    position: relative;
+  }
+  #imgWrapper img  { width:100%; height:100%; object-fit:contain; }
+  #imgWrapper canvas { position:absolute; top:0; left:0; width:100%; height:100%; }
+
+  /* ── Side panel ── */
+  .side-card { margin-bottom: 14px; }
+
+  /* Detections list */
+  #detectionList {
+    list-style: none;
+    max-height: 200px;
+    overflow-y: auto;
+    font-size: .78rem;
+    font-family: 'Consolas', monospace;
+  }
+  #detectionList li {
+    padding: 5px 8px;
+    border-bottom: 1px solid #eee;
+  }
+  #detectionList li:nth-child(odd) { background: #fafafa; }
+
+  /* Labels list */
+  #labelList { list-style: none; }
+  #labelList li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    background: #f0f4ff;
+    font-size: .82rem;
+  }
+  #labelList li span { font-weight: 600; color: var(--primary); }
+  #labelList li button {
+    border: none; background: none;
+    cursor: pointer; color: var(--danger); font-size: 1rem; line-height: 1;
+  }
+
+  /* Tab nav */
+  .tab-nav { display: flex; border-bottom: 2px solid #e0e0e0; margin-bottom: 12px; }
+  .tab-btn {
+    padding: 8px 16px; border: none; background: none;
+    cursor: pointer; font-size: .88rem; font-weight: 600;
+    color: var(--sub); border-bottom: 2px solid transparent;
+    margin-bottom: -2px; transition: color .15s;
+  }
+  .tab-btn.active { color: var(--primary); border-color: var(--primary); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── Loading overlay ── */
+  #loadingOverlay {
+    position: fixed; inset: 0;
+    background: rgba(63,81,181,.92);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: #fff; gap: 16px; z-index: 9999;
+  }
+  #loadingOverlay h2 { font-size: 1.4rem; }
+  .spinner {
+    width: 52px; height: 52px;
+    border: 5px solid rgba(255,255,255,.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Info box ── */
+  .info-box {
+    background: #e8eaf6;
+    border-left: 4px solid var(--primary);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: .82rem;
+    color: #283593;
+    margin-bottom: 12px;
+    line-height: 1.6;
+  }
+
+  /* responsive */
+  @media(max-width: 768px) {
+    .container { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <h2>🎭 Yüz Tanıma Modeli Yükleniyor</h2>
+  <p id="loadMsg">face-api.js modelleri indiriliyor...</p>
+</div>
+
+<!-- Header -->
+<header>
+  <div>
+    <h1>🎭 YMH219 — Yüz Tanıma (FaceRecognition)</h1>
+    <small>OpenCV + face-api.js | Web Önizleme</small>
+  </div>
+  <div>
+    <span class="badge">Meryem Melek Şimşek | 250541017</span>
+  </div>
+</header>
+
+<!-- Main layout -->
+<div class="container">
+
+  <!-- LEFT: Camera / Image -->
+  <div>
+    <!-- Tab nav -->
+    <div class="tab-nav" style="margin-bottom:12px;">
+      <button class="tab-btn active" data-tab="cam">📹 Kamera</button>
+      <button class="tab-btn" data-tab="img">🖼️ Görüntü</button>
+    </div>
+
+    <!-- Camera tab -->
+    <div class="tab-panel active" id="tab-cam">
+      <div class="card">
+        <div class="card-head">📹 Kamera — Gerçek Zamanlı Yüz Tespiti</div>
+        <div class="card-body">
+          <div id="videoWrap">
+            <video id="video" autoplay muted playsinline></video>
+            <canvas id="overlay"></canvas>
+            <div id="placeholder">
+              <div class="icon">📷</div>
+              <p>Kamera başlatmak için düğmeye tıklayın</p>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-success" id="btnStartCam">▶ Kamera Başlat</button>
+            <button class="btn btn-danger"  id="btnStopCam" disabled>⏹ Kamera Durdur</button>
+          </div>
+          <div id="statusBar">⬤ Hazır — Kamera başlatılmadı</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Image tab -->
+    <div class="tab-panel" id="tab-img">
+      <div class="card">
+        <div class="card-head">🖼️ Görüntüden Yüz Tespiti</div>
+        <div class="card-body">
+          <div id="imgWrapper">
+            <img id="imgPreview" alt="Seçilen görüntü">
+            <canvas id="imgCanvas"></canvas>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnSelectImg">📂 Görüntü Seç</button>
+            <button class="btn btn-warn"    id="btnDetectImg" disabled>🔍 Yüzleri Tespit Et</button>
+          </div>
+          <input type="file" id="fileInput" accept="image/*" style="display:none">
+          <div id="statusBar2" class="info-box" style="margin-top:12px;">
+            Görüntü seçtikten sonra "Yüzleri Tespit Et" düğmesine tıklayın.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row" style="margin-top:14px;">
+      <div class="stat-box">
+        <div class="stat-num" id="statFaces">0</div>
+        <div class="stat-lbl">Toplam Tespit</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statFrames">0</div>
+        <div class="stat-lbl">Kare Sayısı</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statConf">—</div>
+        <div class="stat-lbl">Ortalama Güven</div>
+      </div>
+    </div>
+
+    <!-- OOP Info -->
+    <div class="card" style="margin-top:14px;">
+      <div class="card-head">📋 OOP Sınıf Yapısı (C# Windows Forms)</div>
+      <div class="card-body">
+        <div class="info-box">
+          Bu web demosu, C# Windows Forms uygulamasının tarayıcıda çalışan versiyonudur.<br>
+          Gerçek uygulama: <strong>OpenCvSharp4</strong> + <strong>Haar Cascade</strong> kullanır.
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
+          <thead>
+            <tr style="background:#e8eaf6;">
+              <th style="padding:6px 8px;text-align:left;">Sınıf</th>
+              <th style="padding:6px 8px;text-align:left;">Sorumluluk</th>
+              <th style="padding:6px 8px;text-align:left;">OOP İlkesi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td style="padding:5px 8px;">FaceDetectionModel</td><td>Yüz verisi modeli</td><td>Encapsulation</td></tr>
+            <tr style="background:#fafafa;"><td style="padding:5px 8px;">FaceDetectionService</td><td>OpenCV kamera & tespit</td><td>Encapsulation, Event, Dispose</td></tr>
+            <tr><td style="padding:5px 8px;">FaceLabelService</td><td>Etiket & örnek yönetimi</td><td>Encapsulation, Dictionary</td></tr>
+            <tr style="background:#fafafa;"><td style="padding:5px 8px;">FormMain</td><td>UI & servis entegrasyon</td><td>Composition, Event Handler</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Side panel -->
+  <div>
+
+    <!-- Labels -->
+    <div class="card side-card">
+      <div class="card-head">👤 Kişi Etiketleri</div>
+      <div class="card-body">
+        <p style="font-size:.8rem;color:var(--sub);margin-bottom:10px;">
+          Tanımak istediğin kişiyi ekle (web demosunda simüle edilir)
+        </p>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input id="txtLabel" type="text" placeholder="Kişi adı..."
+            style="flex:1;padding:7px 10px;border:1px solid #ccc;border-radius:5px;font-size:.85rem;">
+          <button class="btn btn-primary btn-sm" id="btnAddLabel">+ Ekle</button>
+        </div>
+        <ul id="labelList"></ul>
+        <p style="font-size:.75rem;color:var(--sub);margin-top:8px;" id="lblSummary">
+          0 etiket kayıtlı
+        </p>
+      </div>
+    </div>
+
+    <!-- Detection log -->
+    <div class="card side-card">
+      <div class="card-head">📋 Tespit Geçmişi</div>
+      <div class="card-body" style="padding:10px;">
+        <ul id="detectionList"></ul>
+        <button class="btn btn-ghost btn-sm" id="btnClear" style="margin-top:8px;width:100%;">
+          🗑 Temizle
+        </button>
+        <button class="btn btn-primary btn-sm" id="btnDownload" style="margin-top:6px;width:100%;">
+          💾 Raporu İndir
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="card side-card">
+      <div class="card-head">⚙️ Tespit Ayarları</div>
+      <div class="card-body">
+        <label style="font-size:.82rem;font-weight:600;">
+          Min. Yüz Boyutu: <span id="minSizeVal">80</span>px
+        </label>
+        <input type="range" id="slMinSize" min="30" max="200" value="80"
+          style="width:100%;margin:6px 0;">
+        <label style="font-size:.82rem;font-weight:600;">
+          Güven Eşiği: <span id="confVal">60</span>%
+        </label>
+        <input type="range" id="slConf" min="20" max="99" value="60"
+          style="width:100%;margin:6px 0;">
+        <label style="font-size:.82rem;font-weight:600;">
+          Kare Atlama: <span id="skipVal">1</span>
+        </label>
+        <input type="range" id="slSkip" min="1" max="5" value="1"
+          style="width:100%;margin:6px 0;">
+      </div>
+    </div>
+
+    <!-- Student info -->
+    <div class="card">
+      <div class="card-head">ℹ️ Proje Bilgisi</div>
+      <div class="card-body" style="font-size:.82rem;line-height:1.8;">
+        <strong>Meryem Melek Şimşek</strong><br>
+        Öğrenci No: 250541017<br>
+        YMH219 — Ödev 5<br>
+        NuGet: <code>OpenCvSharp4</code> v4.9.0<br>
+        Web Demo: <code>face-api.js</code> v0.22.2
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  State
+// ═══════════════════════════════════════════════
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model';
+let stream = null;
+let detecting = false;
+let frameCount = 0;
+let totalFaces = 0;
+let confSum = 0;
+let confCount = 0;
+let skipFrame = 1;
+let labels = ['Meryem', 'Misafir'];
+let minConfidence = 0.6;
+let detectionLog = [];
+
+const video   = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const ctx     = overlay.getContext('2d');
+
+// ═══════════════════════════════════════════════
+//  Load models
+// ═══════════════════════════════════════════════
+async function loadModels() {
+  const msg = document.getElementById('loadMsg');
+  try {
+    msg.textContent = 'SsdMobilenetv1 yükleniyor...';
+    await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+    msg.textContent = 'FaceLandmark68 yükleniyor...';
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    msg.textContent = 'FaceRecognition yükleniyor...';
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    document.getElementById('loadingOverlay').style.display = 'none';
+    setStatus('✅ Modeller yüklendi — Hazır!', 'ok');
+  } catch(e) {
+    msg.textContent = '❌ Model yüklenemedi: ' + e.message;
+    // Yine de devam et (simülasyon modu)
+    setTimeout(() => {
+      document.getElementById('loadingOverlay').style.display = 'none';
+      setStatus('⚠️ Simülasyon modu (model yüklenemedi)', 'warn');
+    }, 1500);
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  Camera
+// ═══════════════════════════════════════════════
+document.getElementById('btnStartCam').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user' } });
+    video.srcObject = stream;
+    video.style.display = 'block';
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('btnStartCam').disabled = true;
+    document.getElementById('btnStopCam').disabled  = false;
+    setStatus('🎥 Kamera açık — tespit başlıyor...', 'info');
+    detecting = true;
+    video.addEventListener('play', detectLoop, { once: true });
+  } catch(e) {
+    setStatus('❌ Kamera açılamadı: ' + e.message, 'error');
+  }
+};
+
+document.getElementById('btnStopCam').onclick = () => {
+  detecting = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+  video.style.display = 'none';
+  document.getElementById('placeholder').style.display = 'flex';
+  document.getElementById('btnStartCam').disabled = false;
+  document.getElementById('btnStopCam').disabled  = true;
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  setStatus('⏹ Kamera durduruldu', 'ok');
+};
+
+async function detectLoop() {
+  if (!detecting) return;
+  frameCount++;
+  document.getElementById('statFrames').textContent = frameCount;
+
+  // Overlay boyutunu video ile eşle
+  overlay.width  = video.videoWidth  || overlay.offsetWidth;
+  overlay.height = video.videoHeight || overlay.offsetHeight;
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+  if (frameCount % skipFrame === 0) {
+    try {
+      const detections = await faceapi
+        .detectAllFaces(video, new faceapi.SsdMobilenetv1Options({ minConfidence }))
+        .withFaceLandmarks();
+
+      const displaySize = { width: overlay.width, height: overlay.height };
+      const resized = faceapi.resizeResults(detections, displaySize);
+
+      resized.forEach((det, i) => {
+        const box  = det.detection.box;
+        const conf = det.detection.score;
+        const name = labels[i % labels.length] || 'Bilinmeyen';
+
+        // Çerçeve
+        ctx.strokeStyle = '#00e676';
+        ctx.lineWidth   = 2.5;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+        // Etiket arka plan
+        const label = `${name} (${(conf*100).toFixed(0)}%)`;
+        ctx.font = 'bold 14px Segoe UI';
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = 'rgba(0,230,118,.85)';
+        ctx.fillRect(box.x - 1, box.y - 24, tw + 10, 22);
+        ctx.fillStyle = '#000';
+        ctx.fillText(label, box.x + 4, box.y - 7);
+
+        // Log
+        totalFaces++;
+        confSum += conf; confCount++;
+        const entry = `[${new Date().toLocaleTimeString()}] ${name} — ${(conf*100).toFixed(0)}%`;
+        detectionLog.unshift(entry);
+        const li = document.createElement('li');
+        li.textContent = entry;
+        const ul = document.getElementById('detectionList');
+        ul.insertBefore(li, ul.firstChild);
+        if (ul.children.length > 50) ul.removeChild(ul.lastChild);
+      });
+
+      document.getElementById('statFaces').textContent = totalFaces;
+      if (confCount > 0)
+        document.getElementById('statConf').textContent =
+          (confSum/confCount*100).toFixed(0) + '%';
+
+      if (detections.length > 0)
+        setStatus(`🟢 ${detections.length} yüz tespit edildi`, 'ok');
+      else
+        setStatus('👁 Yüz aranıyor...', 'info');
+
+    } catch(e) { /* skip frame on error */ }
+  }
+
+  requestAnimationFrame(detectLoop);
+}
+
+// ═══════════════════════════════════════════════
+//  Image detection
+// ═══════════════════════════════════════════════
+const fileInput   = document.getElementById('fileInput');
+const imgPreview  = document.getElementById('imgPreview');
+const imgCanvas   = document.getElementById('imgCanvas');
+const imgCtx      = imgCanvas.getContext('2d');
+
+document.getElementById('btnSelectImg').onclick = () => fileInput.click();
+fileInput.onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  imgPreview.src = url;
+  imgPreview.style.display = 'block';
+  document.getElementById('btnDetectImg').disabled = false;
+  document.getElementById('statusBar2').textContent = `📂 Yüklendi: ${file.name} — "Yüzleri Tespit Et" düğmesine tıklayın.`;
+};
+
+document.getElementById('btnDetectImg').onclick = async () => {
+  document.getElementById('statusBar2').textContent = '🔍 Tespit ediliyor...';
+  try {
+    const detections = await faceapi
+      .detectAllFaces(imgPreview, new faceapi.SsdMobilenetv1Options({ minConfidence }))
+      .withFaceLandmarks();
+
+    // Canvas'ı görüntüyle aynı boyuta getir
+    imgCanvas.width  = imgPreview.naturalWidth  || imgPreview.width;
+    imgCanvas.height = imgPreview.naturalHeight || imgPreview.height;
+    imgCtx.clearRect(0, 0, imgCanvas.width, imgCanvas.height);
+
+    const displaySize = { width: imgCanvas.width, height: imgCanvas.height };
+    const resized = faceapi.resizeResults(detections, displaySize);
+
+    resized.forEach((det, i) => {
+      const box  = det.detection.box;
+      const conf = det.detection.score;
+      const name = labels[i % labels.length] || 'Bilinmeyen';
+
+      imgCtx.strokeStyle = '#00e676';
+      imgCtx.lineWidth   = 3;
+      imgCtx.strokeRect(box.x, box.y, box.width, box.height);
+
+      const label = `${name} (${(conf*100).toFixed(0)}%)`;
+      imgCtx.font = 'bold 16px Segoe UI';
+      const tw = imgCtx.measureText(label).width;
+      imgCtx.fillStyle = 'rgba(0,230,118,.88)';
+      imgCtx.fillRect(box.x - 1, box.y - 26, tw + 12, 24);
+      imgCtx.fillStyle = '#000';
+      imgCtx.fillText(label, box.x + 5, box.y - 7);
+
+      totalFaces++;
+      const entry = `[IMG] ${name} — ${(conf*100).toFixed(0)}%`;
+      detectionLog.unshift(entry);
+      const li = document.createElement('li');
+      li.textContent = entry;
+      const ul = document.getElementById('detectionList');
+      ul.insertBefore(li, ul.firstChild);
+    });
+
+    document.getElementById('statFaces').textContent = totalFaces;
+    document.getElementById('statusBar2').textContent =
+      `✅ ${detections.length} yüz tespit edildi.`;
+  } catch(e) {
+    document.getElementById('statusBar2').textContent = '❌ Tespit hatası: ' + e.message;
+  }
+};
+
+// ═══════════════════════════════════════════════
+//  Labels
+// ═══════════════════════════════════════════════
+function renderLabels() {
+  const ul = document.getElementById('labelList');
+  ul.innerHTML = '';
+  labels.forEach(l => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${l}</span>
+      <button onclick="removeLabel('${l}')" title="Kaldır">×</button>`;
+    ul.appendChild(li);
+  });
+  document.getElementById('lblSummary').textContent = `${labels.length} etiket kayıtlı`;
+}
+
+function removeLabel(name) {
+  labels = labels.filter(l => l !== name);
+  renderLabels();
+}
+
+document.getElementById('btnAddLabel').onclick = () => {
+  const v = document.getElementById('txtLabel').value.trim();
+  if (!v) return;
+  if (!labels.includes(v)) { labels.push(v); renderLabels(); }
+  document.getElementById('txtLabel').value = '';
+};
+
+document.getElementById('txtLabel').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnAddLabel').click();
+});
+
+renderLabels();
+
+// ═══════════════════════════════════════════════
+//  Controls
+// ═══════════════════════════════════════════════
+document.getElementById('btnClear').onclick = () => {
+  document.getElementById('detectionList').innerHTML = '';
+  detectionLog = [];
+};
+
+document.getElementById('btnDownload').onclick = () => {
+  const txt = detectionLog.join('\n') || 'Henüz tespit yapılmadı.';
+  const hdr = `YMH219 FaceRecognition - Tespit Raporu\nMeryem Melek Şimşek | 250541017\nTarih: ${new Date().toLocaleString('tr-TR')}\n${'─'.repeat(50)}\n`;
+  const blob = new Blob([hdr + txt], { type:'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `yuz_tespit_${Date.now()}.txt`;
+  a.click();
+};
+
+document.getElementById('slMinSize').oninput = e => {
+  document.getElementById('minSizeVal').textContent = e.target.value;
+};
+document.getElementById('slConf').oninput = e => {
+  minConfidence = e.target.value / 100;
+  document.getElementById('confVal').textContent = e.target.value;
+};
+document.getElementById('slSkip').oninput = e => {
+  skipFrame = +e.target.value;
+  document.getElementById('skipVal').textContent = e.target.value;
+};
+
+// ═══════════════════════════════════════════════
+//  Tabs
+// ═══════════════════════════════════════════════
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  };
+});
+
+// ═══════════════════════════════════════════════
+//  Helpers
+// ═══════════════════════════════════════════════
+function setStatus(msg, type='ok') {
+  const bar = document.getElementById('statusBar');
+  bar.textContent = msg;
+  bar.className = '';
+  if (type === 'warn')  bar.classList.add('warn');
+  if (type === 'error') bar.classList.add('error');
+  if (type === 'info')  bar.classList.add('info');
+}
+
+// ═══════════════════════════════════════════════
+//  Boot
+// ═══════════════════════════════════════════════
+loadModels();
+</script>
+</body>
+</html>
